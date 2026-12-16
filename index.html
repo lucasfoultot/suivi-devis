@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Suivi Devis — Menuiserie Foultot</title>
+  <meta name="theme-color" content="#002B41">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Suivi Devis">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- ========================= CONNEXION ========================= -->
+<section id="ecranLogin" class="login" hidden>
+  <div class="login-deco"></div>
+  <div class="login-carte">
+    <img src="icon-192.png" alt="" class="login-logo">
+    <h1>Suivi Devis</h1>
+    <p class="login-marque">Menuiserie Foultot</p>
+    <form id="formLogin">
+      <label class="champ"><span>E-mail</span><input type="email" id="loginEmail" autocomplete="username" required></label>
+      <label class="champ"><span>Mot de passe</span><input type="password" id="loginMdp" autocomplete="current-password" required></label>
+      <button type="submit" class="bouton plein grand" id="btnLogin">Se connecter</button>
+      <p id="loginErreur" class="erreur" hidden></p>
+    </form>
+    <p class="login-note">Une seule connexion : tu restes connecté sur ce téléphone.</p>
+  </div>
+</section>
+
+<!-- ========================= APPLI ========================= -->
+<div id="app" hidden>
+
+  <header class="hero">
+    <div class="hero-haut">
+      <div class="hero-marque"><img src="icon-192.png" alt=""><span>Suivi Devis</span></div>
+      <div class="hero-actions">
+        <button class="rond" id="btnRafraichir" aria-label="Rafraîchir"><span data-ico="refresh"></span></button>
+        <button class="avatar-btn" id="btnCompte" aria-label="Mon compte"></button>
+      </div>
+    </div>
+    <h1 id="bonjour">Bonjour</h1>
+    <p class="hero-date" id="dateJour"></p>
+    <div class="chips-commerciaux" id="chipsCommerciaux" hidden></div>
+  </header>
+
+  <main class="contenu">
+
+    <!-- ACCUEIL -->
+    <section id="vueAccueil" class="vue">
+      <div class="resume">
+        <button class="tuile urgent" data-aller="relances">
+          <b id="rRelances">0</b><span>à relancer</span>
+        </button>
+        <button class="tuile ambre" data-aller="nonfaits">
+          <b id="rNonFaits">0</b><span>devis à établir</span>
+        </button>
+        <button class="tuile vert" data-aller="stats">
+          <b id="rCA">0 €</b><span>signé ce mois</span>
+        </button>
+      </div>
+
+      <div id="bandeauInstall" class="bandeau" hidden></div>
+
+      <div class="bloc" id="blocRelances">
+        <div class="bloc-titre"><h2>À relancer</h2><span class="compteur rouge" id="cRelances">0</span></div>
+        <div id="listeRelances" class="liste"></div>
+      </div>
+
+      <div class="bloc" id="blocNonFaits">
+        <div class="bloc-titre"><h2>Devis à établir</h2><span class="compteur ambre" id="cNonFaits">0</span></div>
+        <div id="listeNonFaits" class="liste"></div>
+      </div>
+
+      <div class="bloc" id="blocAVenir">
+        <div class="bloc-titre"><h2>Relances des 7 prochains jours</h2><span class="compteur" id="cAVenir">0</span></div>
+        <div id="listeAVenir" class="liste"></div>
+      </div>
+
+      <div class="bloc">
+        <div class="bloc-titre"><h2>Mes chiffres</h2></div>
+        <div class="chiffres">
+          <div class="carte-anneau">
+            <svg viewBox="0 0 120 120" class="anneau"><circle cx="60" cy="60" r="50" class="anneau-fond"/><circle cx="60" cy="60" r="50" class="anneau-val" id="anneauVal"/></svg>
+            <div class="anneau-texte"><b id="kTaux">0%</b><span>signature</span></div>
+            <p class="anneau-det" id="kTauxDet"></p>
+          </div>
+          <div class="kpi"><span>Relances à faire</span><b id="kRelances">0</b></div>
+          <div class="kpi"><span>Délai moyen devis</span><b id="kDelai">0 j</b></div>
+          <div class="kpi"><span>Invités magasin (mois)</span><b id="kInvites">0</b></div>
+          <div class="kpi"><span>Venue magasin</span><b id="kVenue">0%</b></div>
+          <div class="kpi"><span>Taux « trop cher »</span><b id="kTropCher">0%</b></div>
+          <div class="kpi"><span>Montant en cours</span><b id="kEnCours">0 €</b></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- DEVIS -->
+    <section id="vueDevis" class="vue" hidden>
+      <div class="recherche-zone">
+        <div class="recherche"><span data-ico="search"></span><input type="search" id="recherche" placeholder="Client, ville, téléphone…"></div>
+        <div class="chips-defil" id="filtresListe">
+          <button class="chip on" data-v="tous">Tous</button>
+          <button class="chip" data-v="cours">En cours</button>
+          <button class="chip" data-v="arelancer">À relancer</button>
+          <button class="chip" data-v="nonetabli">Non établis</button>
+          <button class="chip" data-v="signe">Signés</button>
+          <button class="chip" data-v="perdu">Perdus</button>
+        </div>
+        <div class="liste-entete">
+          <span><b id="nbResultats">0</b> devis</span>
+          <select id="fTri" aria-label="Trier">
+            <option value="rdvDesc">Plus récents</option>
+            <option value="relance">Date de relance</option>
+            <option value="montantDesc">Montant ↓</option>
+            <option value="montantAsc">Montant ↑</option>
+          </select>
+        </div>
+      </div>
+      <div id="listeDevis" class="liste"></div>
+    </section>
+
+    <!-- STATS -->
+    <section id="vueStats" class="vue" hidden>
+      <div class="bloc-titre"><h2>Ce qui fait signer</h2></div>
+      <div class="analyses">
+        <div class="analyse"><span>Devis envoyé en ≤ 5 j</span><b id="aDelai">–</b><p id="aDelaiDet"></p></div>
+        <div class="analyse"><span>Client venu au magasin</span><b id="aMagasin">–</b><p id="aMagasinDet"></p></div>
+        <div class="analyse"><span>Produit le plus demandé</span><b id="aProduit">–</b><p id="aProduitDet"></p></div>
+        <div class="analyse"><span>Transformation</span><b id="aTransfo">–</b><p id="aTransfoDet"></p></div>
+      </div>
+
+      <div class="bloc-titre"><h2>Répartition des produits</h2></div>
+      <div class="panneau">
+        <div class="segment" id="cMode">
+          <button class="on" data-v="nombre">Nombre</button><button data-v="montant">Montant</button>
+        </div>
+        <div class="chips-defil" id="cStatut">
+          <button class="chip on" data-v="">Tous</button><button class="chip" data-v="En cours">En cours</button>
+          <button class="chip" data-v="Signé">Signés</button><button class="chip" data-v="Trop cher">Trop cher</button>
+          <button class="chip" data-v="Ne fera pas">Ne fera pas</button>
+        </div>
+        <canvas id="camembert" width="260" height="260"></canvas>
+        <div id="legende"></div>
+      </div>
+
+      <div class="bloc-titre"><h2>Par produit</h2></div>
+      <div class="panneau">
+        <div class="chips-defil" id="fProduitStats"></div>
+        <div id="statsProduit" class="analyses"></div>
+      </div>
+    </section>
+
+    <!-- EQUIPE -->
+    <section id="vueEquipe" class="vue" hidden>
+      <div class="bloc-titre"><h2>Avancement de l'équipe</h2></div>
+      <div id="tableauEquipe"></div>
+    </section>
+  </main>
+
+  <!-- Barre du bas -->
+  <nav class="dock">
+    <button data-vue="vueAccueil" class="actif"><span data-ico="home"></span>Accueil<b class="pastille" id="pastille" hidden></b></button>
+    <button data-vue="vueDevis"><span data-ico="list"></span>Devis</button>
+    <button class="dock-plus" id="btnNouveau" aria-label="Nouveau devis"><span data-ico="plus"></span></button>
+    <button data-vue="vueStats"><span data-ico="chart"></span>Stats</button>
+    <button data-vue="vueEquipe" id="navEquipe"><span data-ico="users"></span>Équipe</button>
+    <button id="navCompte"><span data-ico="user"></span>Compte</button>
+  </nav>
+</div>
+
+<!-- ========================= FICHE CLIENT ========================= -->
+<div id="modalDetail" class="modal" hidden>
+  <div class="feuille">
+    <div class="poignee"></div>
+    <div id="detailEntete" class="detail-entete"></div>
+    <div id="detailContact" class="contact-rangee"></div>
+    <div id="detailRapides" class="rapides"></div>
+    <div id="detailContenu"></div>
+    <div class="feuille-pied">
+      <button class="bouton danger" id="btnSupprimer"><span data-ico="trash"></span>Supprimer</button>
+      <button class="bouton plein" id="btnModifier"><span data-ico="edit"></span>Modifier</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========================= RELANCE RAPIDE ========================= -->
+<div id="modalRelance" class="modal" hidden>
+  <div class="feuille">
+    <div class="poignee"></div>
+    <div class="feuille-titre"><h2>Relance</h2><p id="relanceClient"></p></div>
+    <label class="champ"><span>Relancé le</span><input type="date" id="rDate"></label>
+    <div class="champ"><span>Résultat de l'appel</span><div class="choix" id="rMotif"></div></div>
+    <label class="champ"><span>Précision (optionnel)</span><input id="rPrecision" placeholder="Ex. rappeler après les fêtes"></label>
+    <div class="champ"><span>Statut</span><div class="choix" id="rStatut"></div></div>
+    <div class="champ"><span>Relancer à nouveau</span><div class="choix" id="rNouvelle"></div></div>
+    <p id="relanceErreur" class="erreur" hidden></p>
+    <div class="feuille-pied collant">
+      <button class="bouton" data-fermer="modalRelance">Annuler</button>
+      <button class="bouton plein" id="btnValiderRelance"><span data-ico="check"></span>Valider</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========================= FORMULAIRE ========================= -->
+<div id="modalForm" class="modal" hidden>
+  <div class="feuille haute">
+    <div class="poignee"></div>
+    <div class="feuille-titre"><h2 id="formTitre">Nouveau devis</h2></div>
+    <form id="formDevis" novalidate>
+
+      <div class="carte-form" id="blocCommercialForm" hidden>
+        <h3>Commercial</h3>
+        <div class="choix" id="cCommercial"></div>
+      </div>
+
+      <div class="carte-form">
+        <h3>Client</h3>
+        <input id="client" placeholder="Nom du client *" autocomplete="off" autocapitalize="characters">
+        <input id="telephone" type="tel" inputmode="tel" placeholder="Téléphone *" autocomplete="off">
+        <input id="adresse" placeholder="Adresse *" autocomplete="off">
+      </div>
+
+      <div class="carte-form">
+        <h3>Rendez-vous</h3>
+        <label class="champ"><span>Date du RDV *</span><input id="dateRDV" type="date"></label>
+        <div class="champ"><span>Lieu *</span><div class="choix" id="cLieu"></div></div>
+        <div class="champ"><span>Raison *</span><div class="choix" id="cRaison"></div></div>
+      </div>
+
+      <div class="carte-form">
+        <h3>Produits *</h3>
+        <div class="choix" id="cProduits" data-multi="1"></div>
+      </div>
+
+      <div class="carte-form">
+        <h3>Devis</h3>
+        <div class="montant-champ"><input id="montant" type="number" inputmode="decimal" step="0.01" placeholder="Montant"><span>€</span></div>
+        <div class="deux">
+          <label class="champ"><span>Devis fait le</span><input id="dateDevis" type="date"></label>
+          <label class="champ"><span>Relance prévue</span><input id="dateRelance" type="date"></label>
+        </div>
+        <p class="aide">La relance se remplit toute seule quand tu mets la date du devis.</p>
+      </div>
+
+      <div class="carte-form">
+        <h3>Magasin</h3>
+        <label class="interrupteur"><input type="checkbox" id="inviteMagasin"><i></i><span>Client invité au magasin</span></label>
+        <label class="champ" id="champVenu" hidden><span>Venu le</span><input id="dateVenuMagasin" type="date"></label>
+      </div>
+
+      <div class="carte-form" id="blocRelanceForm" hidden>
+        <h3>Relance</h3>
+        <label class="champ"><span>Relancé le</span><input id="dateRelanceEffectuee" type="date"></label>
+        <div class="champ"><span>Motif</span><div class="choix" id="cMotif"></div></div>
+        <input id="precisionRelance" placeholder="Précision (optionnel)">
+      </div>
+
+      <div class="carte-form">
+        <h3>Statut</h3>
+        <div class="choix" id="cStatutForm"></div>
+        <textarea id="commentaire" placeholder="Notes…"></textarea>
+      </div>
+
+      <p id="formErreur" class="erreur" hidden></p>
+      <div class="feuille-pied collant">
+        <button type="button" class="bouton" data-fermer="modalForm">Annuler</button>
+        <button type="submit" class="bouton plein" id="btnEnregistrer"><span data-ico="check"></span>Enregistrer</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ========================= COMPTE / RÉGLAGES ========================= -->
+<div id="modalCompte" class="modal" hidden>
+  <div class="feuille">
+    <div class="poignee"></div>
+    <div class="compte-entete" id="compteEntete"></div>
+    <div class="menu-liste">
+      <button data-action="notif"><span data-ico="bell"></span>Activer les rappels de relance</button>
+      <button data-action="installer" id="menuInstaller" hidden><span data-ico="phone"></span>Installer l'appli</button>
+      <button data-action="exportExcel"><span data-ico="download"></span>Exporter en Excel</button>
+      <button data-action="exportJson"><span data-ico="download"></span>Sauvegarde (JSON)</button>
+      <button data-action="importJson"><span data-ico="upload"></span>Importer un ancien suivi (JSON)</button>
+      <button data-action="logout" class="danger"><span data-ico="logout"></span>Se déconnecter</button>
+    </div>
+  </div>
+</div>
+<input type="file" id="fichierImport" accept=".json,application/json" hidden>
+
+<!-- ========================= IMPORT ========================= -->
+<div id="modalImport" class="modal" hidden>
+  <div class="feuille">
+    <div class="poignee"></div>
+    <div class="feuille-titre"><h2>Importer un suivi</h2><p id="importInfo"></p></div>
+    <div class="champ" id="champImportCommercial"><span>Attribuer à</span><div class="choix" id="cImport"></div></div>
+    <div class="feuille-pied">
+      <button class="bouton" data-fermer="modalImport">Annuler</button>
+      <button class="bouton plein" id="btnConfirmerImport">Importer</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
