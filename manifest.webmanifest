@@ -1,6 +1,6 @@
 {
-  "name": "Suivi Devis — Menuiserie Foultot",
-  "short_name": "Suivi Devis",
+  "name": "MF Suivi — Menuiserie Foultot",
+  "short_name": "MF Suivi",
   "description": "Suivi des rendez-vous, devis et relances clients",
   "lang": "fr",
   "start_url": "./index.html",
