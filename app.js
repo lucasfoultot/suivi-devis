@@ -216,6 +216,10 @@
     squelettes();
     await chargerDevis();
     afficherBandeauInstall();
+    majBandeauNotif();
+    const p = new URLSearchParams(location.search).get('devis');
+    if (p) { history.replaceState(null, '', location.pathname); ouvrirDevisDemande(Number(p)); }
+    else if (devisDemande) { const id = devisDemande; devisDemande = null; ouvrirDevisDemande(id); }
   }
 
   function squelettes() {
@@ -674,28 +678,89 @@
     chargerDevis();
   }
 
-  /* ---------------- Rappels ---------------- */
-  function enregistrerServiceWorker() { if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {}); }
-  async function activerNotifications() {
-    if (!('Notification' in window)) {
-      toast(/iPhone|iPad/.test(navigator.userAgent) ? 'Sur iPhone : installe d\'abord l\'appli sur l\'écran d\'accueil, puis réessaie.' : 'Notifications non disponibles ici.', 'erreur');
-      return;
-    }
-    const p = await Notification.requestPermission();
-    if (p === 'granted') { localStorage.removeItem('notifJour'); toast('Rappels activés ✓', 'ok'); rappelsRelance(); }
-    else toast('Rappels refusés. Autorise-les dans les réglages du téléphone.', 'erreur');
+  /* ---------------- Notifications push ---------------- */
+  const URL_NOTIFS = (CFG.SUPABASE_URL || '') + '/functions/v1/notifs';
+  const estIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
+  const pushPossible = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+
+  function enregistrerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+    // Notification touchée alors que l'appli est déjà ouverte : on ouvre la fiche
+    navigator.serviceWorker.addEventListener('message', (e) => {
+      if (e.data && e.data.devis) ouvrirDevisDemande(Number(e.data.devis));
+    });
   }
-  async function rappelsRelance() {
+  function cleVersOctets(b64) {
+    const pad = '='.repeat((4 - b64.length % 4) % 4);
+    const brut = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(brut, (c) => c.charCodeAt(0));
+  }
+  async function etatNotifications() {
+    if (!pushPossible()) return 'impossible';
+    if (Notification.permission === 'denied') return 'refuse';
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      return sub && Notification.permission === 'granted' ? 'actif' : 'inactif';
+    } catch (e) { return 'inactif'; }
+  }
+  async function activerNotifications() {
+    if (!pushPossible()) {
+      toast(estIOS() ? 'Sur iPhone : ajoute d\'abord l\'appli à l\'écran d\'accueil, puis ouvre-la depuis l\'icône.' : 'Notifications non disponibles sur ce navigateur.', 'erreur');
+      return false;
+    }
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { toast('Notifications refusées. Autorise-les dans les réglages du téléphone.', 'erreur'); return false; }
+    try {
+      const rep = await fetch(URL_NOTIFS + '?action=cle');
+      const { cle } = await rep.json();
+      if (!cle) throw new Error('clé indisponible');
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: cleVersOctets(cle) });
+      const j = sub.toJSON();
+      const { error } = await sb.from('push_abonnements').insert({
+        endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, appareil: navigator.userAgent.slice(0, 150)
+      });
+      if (error && !/duplicate|unique/i.test(error.message)) throw error;
+      toast('🔔 Notifications activées sur ce téléphone', 'ok');
+      majBandeauNotif();
+      return true;
+    } catch (e) {
+      toast('Activation impossible : ' + messageErreur(e), 'erreur');
+      return false;
+    }
+  }
+  async function desabonnerCeTelephone() {
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      if (sub) { await sb.from('push_abonnements').delete().eq('endpoint', sub.endpoint); await sub.unsubscribe(); }
+    } catch (e) { /* rien */ }
+  }
+  async function majBandeauNotif() {
+    const b = $('bandeauNotif'); if (!b || !moi) return;
+    const etat = await etatNotifications();
+    // Sur iPhone, inutile de proposer tant que l'appli n'est pas installée
+    if (etat === 'actif' || etat === 'refuse' || (etat === 'impossible' && !estIOS()) || (estIOS() && !estInstallee())) { b.hidden = true; return; }
+    b.innerHTML = '🔔 <b>' + (estAdmin() ? 'Sois prévenu dès qu\'un commercial avance' : 'Ne rate plus une relance') +
+      '</b> : active les notifications. <a href="#" id="activerNotifBandeau">Activer</a>';
+    b.hidden = false;
+  }
+  // Pastille sur l'icône de l'appli (nombre de relances du jour)
+  function rappelsRelance() {
     if (!moi) return;
     const miens = devis.filter((d) => relanceDue(d) && (estAdmin() || d.commercial_id === moi.id));
     try { if (navigator.setAppBadge) { miens.length ? navigator.setAppBadge(miens.length) : navigator.clearAppBadge(); } } catch (e) { /* non supporté */ }
-    if (!miens.length || !('Notification' in window) || Notification.permission !== 'granted') return;
-    if (localStorage.getItem('notifJour') === aujourdhui()) return;
-    localStorage.setItem('notifJour', aujourdhui());
-    const titre = miens.length + ' relance' + (miens.length > 1 ? 's' : '') + ' à faire aujourd\'hui';
-    const corps = miens.slice(0, 4).map((d) => d.client).join(', ') + (miens.length > 4 ? '…' : '');
-    try { const reg = await navigator.serviceWorker.ready; reg.showNotification(titre, { body: corps, icon: 'icon-192.png', tag: 'relances' }); }
-    catch (e) { try { new Notification(titre, { body: corps }); } catch (e2) { /* rien */ } }
+  }
+  // Ouverture d'une fiche depuis une notification (?devis=123)
+  let devisDemande = null;
+  function ouvrirDevisDemande(id) {
+    if (!id) return;
+    if (!charge) { devisDemande = id; return; }
+    allerA('vueAccueil');
+    if (devis.some((d) => d.id === id)) ouvrirDetail(id); else toast('Ce devis n\'existe plus.');
   }
 
   /* ---------------- Installation ---------------- */
@@ -787,7 +852,7 @@
       const action = t.closest('.menu-liste [data-action]');
       if (action) {
         const a = action.getAttribute('data-action');
-        if (a === 'logout') { if (confirm('Se déconnecter de ce téléphone ?')) { fermerModales(); sb.auth.signOut(); } }
+        if (a === 'logout') { if (confirm('Se déconnecter de ce téléphone ?')) { fermerModales(); desabonnerCeTelephone().finally(() => sb.auth.signOut()); } }
         else if (a === 'exportExcel') exporterExcel();
         else if (a === 'exportJson') exporterJson();
         else if (a === 'importJson') $('fichierImport').click();
@@ -797,6 +862,7 @@
       }
       if (t.id === 'fermerBandeau') { e.preventDefault(); localStorage.setItem('bandeauInstallVu', '1'); $('bandeauInstall').hidden = true; return; }
       if (t.id === 'installerBandeau') { e.preventDefault(); installer(); return; }
+      if (t.id === 'activerNotifBandeau') { e.preventDefault(); activerNotifications(); return; }
       const voir = t.closest('[data-voir]');
       if (voir) {
         filtreCom = voir.getAttribute('data-voir');
