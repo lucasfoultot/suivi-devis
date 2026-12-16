@@ -1,0 +1,16 @@
+name: Garder Supabase actif
+
+on:
+  schedule:
+    - cron: "0 7 */2 * *"   # tous les 2 jours a 7h (UTC)
+  workflow_dispatch:          # bouton pour le lancer a la main
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping de la base
+        run: |
+          curl -sf -X POST "https://rgtmoochtlohylmdieis.supabase.co/rest/v1/rpc/ping" \
+            -H "apikey: sb_publishable_xESO6XI_zOiYhVBPOcn45A_e48j3LnN" \
+            -H "Content-Type: application/json" -d "{}"
