@@ -12,7 +12,9 @@
     'Portail', 'Store banne', 'Pergola', 'Moustiquaire', 'Autre'];
   const LIEUX = [['Domicile', 'À domicile'], ['Magasin', 'Au magasin']];
   const RAISONS = ['Projet réel', "Dossier d'aide", "Projet d'achat", 'Dossier assurance', 'Estimation'];
-  const STATUTS = ['En cours', 'Signé', 'Trop cher', 'Ne fera pas', 'Autre'];
+  const STATUTS = ['En cours', 'Signé', 'Trop cher', 'Ne fera pas', 'Classé', 'Autre'];
+  const MOTIFS_CLASSEMENT = ['Client injoignable', 'Projet abandonné', 'Projet reporté', 'Hors zone / hors gamme',
+    'Budget insuffisant', 'Doublon', 'Autre'];
   const MOTIFS = ['Réflexion', 'Retourne le devis', 'Rendez-vous pris magasin', 'Prêt bancaire', 'Abandon du projet',
     'Consulte la concurrence', 'Aide et subvention', 'Pas de réponse', 'Autre'];
   const COULEURS = ['#002B41', '#FA9070', '#3F7D5C', '#E8A33D', '#7F9BAA', '#A8432F', '#8B8475', '#5B4B8A', '#C9B99A', '#2F8A9E'];
@@ -39,6 +41,7 @@
     upload: '<path d="M12 20V8M6 13l6-6 6 6M4 4h16"/>',
     logout: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h11"/>',
     doc: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+    archive: '<rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v10h14V9M10 13h4"/>',
     star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>'
   };
   const ico = (n, s) => '<svg class="ico" viewBox="0 0 24 24" width="' + (s || 20) + '" height="' + (s || 20) +
@@ -99,7 +102,7 @@
   }
   function etatHtml(d) {
     const st = d.finalisation || 'En cours';
-    const cl = st === 'Signé' ? 'signe' : (st === 'Trop cher' || st === 'Ne fera pas') ? 'perdu' : '';
+    const cl = st === 'Signé' ? 'signe' : (st === 'Trop cher' || st === 'Ne fera pas') ? 'perdu' : st === 'Classé' ? 'classe' : '';
     return '<span class="etat ' + cl + '">' + esc(st) + '</span>';
   }
   let toastTimer;
@@ -135,12 +138,14 @@
   }
 
   /* ---------------- Règles métier ---------------- */
-  const estFinalise = (d) => d.finalisation === 'Signé' || d.finalisation === 'Ne fera pas';
+  const estFinalise = (d) => d.finalisation === 'Signé' || d.finalisation === 'Ne fera pas' || d.finalisation === 'Classé';
+  const estClasse = (d) => d.finalisation === 'Classé';
+  const actifs = (l) => l.filter((d) => !estClasse(d));
   const relanceAFaire = (d) => !!d.date_relance && !d.date_relance_effectuee && !estFinalise(d);
   const relanceDue = (d) => relanceAFaire(d) && d.date_relance <= aujourdhui();
   const relanceEnRetard = (d) => relanceAFaire(d) && d.date_relance < aujourdhui();
   function devisNonEtabli(d) {
-    if (d.date_devis || !d.date_rdv || d.finalisation === 'Ne fera pas' || d.finalisation === 'Signé') return false;
+    if (d.date_devis || !d.date_rdv || estFinalise(d)) return false;
     return jours(d.date_rdv, aujourdhui()) > DELAI_ALERTE;
   }
   const devisVisibles = () => (filtreCom ? devis.filter((d) => d.commercial_id === filtreCom) : devis);
@@ -156,7 +161,7 @@
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
     });
     remplirChoix('cLieu', LIEUX); remplirChoix('cRaison', RAISONS); remplirChoix('cProduits', PRODUITS);
-    remplirChoix('cStatutForm', STATUTS); remplirChoix('cMotif', MOTIFS); remplirChoix('rMotif', MOTIFS);
+    remplirChoix('cStatutForm', STATUTS); remplirChoix('cMotifClassement', MOTIFS_CLASSEMENT); remplirChoix('kMotif', MOTIFS_CLASSEMENT); remplirChoix('cMotif', MOTIFS); remplirChoix('rMotif', MOTIFS);
     remplirChoix('rStatut', ['En cours', 'Signé', 'Trop cher', 'Ne fera pas']);
     remplirChoix('rNouvelle', [['0', 'Non'], ['3', 'Dans 3 j'], ['7', 'Dans 7 j'], ['15', 'Dans 15 j'], ['30', 'Dans 1 mois']]);
     $('fProduitStats').innerHTML = '<button class="chip on" data-v="">Tous</button>' + PRODUITS.map((p) => '<button class="chip" data-v="' + esc(p) + '">' + esc(p) + '</button>').join('');
@@ -202,6 +207,7 @@
     $('btnCompte').textContent = initiales(moi.nom);
     $('navEquipe').hidden = !estAdmin();
     $('navCompte').hidden = estAdmin();
+    document.querySelectorAll('.admin-seul').forEach((el) => { el.hidden = !estAdmin(); });
 
     const rp = await sb.from('profiles').select('*').order('nom');
     profils = (rp.data && rp.data.length) ? rp.data : [moi];
@@ -217,6 +223,7 @@
     await chargerDevis();
     afficherBandeauInstall();
     majBandeauNotif();
+    marquerVisite();
     const p = new URLSearchParams(location.search).get('devis');
     if (p) { history.replaceState(null, '', location.pathname); ouvrirDevisDemande(Number(p)); }
     else if (devisDemande) { const id = devisDemande; devisDemande = null; ouvrirDevisDemande(id); }
@@ -272,7 +279,8 @@
     } else if (mode === 'nonfait') {
       droite += '<span class="etat ambre">RDV il y a ' + jours(d.date_rdv, aujourdhui()) + ' j</span>';
       sous = (v ? esc(v) + ' · ' : '') + 'RDV ' + dateCourte(d.date_rdv);
-      bas = contactsCarte(d) + '<button class="action ambre" data-modifier="' + d.id + '">' + ico('doc', 18) + 'Établir le devis</button>';
+      bas = contactsCarte(d) + '<button class="ic" data-classer="' + d.id + '" aria-label="Classer">' + ico('archive', 19) + '</button>' +
+        '<button class="action ambre" data-modifier="' + d.id + '">' + ico('doc', 18) + 'Établir</button>';
     } else if (mode === 'avenir') {
       sous = 'Relance ' + dateCourte(d.date_relance) + (v ? ' · ' + esc(v) : '');
     } else {
@@ -312,7 +320,7 @@
     $('listeAVenir').innerHTML = aVenir.map((d, i) => carteDevis(d, 'avenir', i)).join('');
 
     // Chiffres
-    const total = liste.length, signes = liste.filter((d) => d.finalisation === 'Signé').length;
+    const total = actifs(liste).length, signes = liste.filter((d) => d.finalisation === 'Signé').length;
     const duMois = liste.filter((d) => (d.date_rdv || '').slice(0, 7) === mois);
     const invites = duMois.filter((d) => d.invite_magasin).length, venus = duMois.filter((d) => d.date_venu_magasin).length;
     const avecDelai = liste.filter((d) => d.date_rdv && d.date_devis);
@@ -340,10 +348,11 @@
       switch (filtreListe) {
         case 'cours': return st === 'En cours';
         case 'arelancer': return relanceAFaire(d);
-        case 'nonetabli': return !d.date_devis && st !== 'Ne fera pas';
+        case 'nonetabli': return !d.date_devis && !estFinalise(d);
+        case 'classe': return st === 'Classé';
         case 'signe': return st === 'Signé';
         case 'perdu': return st === 'Trop cher' || st === 'Ne fera pas';
-        default: return true;
+        default: return st !== 'Classé'; // les devis classés ne traînent plus dans la liste
       }
     });
     liste = liste.slice().sort((a, b) => {
@@ -358,7 +367,7 @@
   }
 
   function rendreStats() {
-    const liste = devisVisibles();
+    const liste = actifs(devisVisibles());
     const signe = (arr) => arr.filter((d) => d.finalisation === 'Signé').length;
     const rapides = liste.filter((d) => d.date_rdv && d.date_devis && jours(d.date_rdv, d.date_devis) <= 5);
     const lents = liste.filter((d) => d.date_rdv && d.date_devis && jours(d.date_rdv, d.date_devis) > 5);
@@ -430,7 +439,8 @@
     if (!coms.length) { $('tableauEquipe').innerHTML = vide('Aucun commercial', 'Ajoute les comptes dans Supabase.'); return; }
     const mois = aujourdhui().slice(0, 7);
     $('tableauEquipe').innerHTML = coms.map((p) => {
-      const l = devis.filter((d) => d.commercial_id === p.id);
+      const tous = devis.filter((d) => d.commercial_id === p.id);
+      const l = actifs(tous), classes = tous.length - l.length;
       const signes = l.filter((d) => d.finalisation === 'Signé');
       const ca = signes.reduce((s, d) => s + (Number(d.montant) || 0), 0);
       const enCours = l.filter((d) => !d.finalisation || d.finalisation === 'En cours').reduce((s, d) => s + (Number(d.montant) || 0), 0);
@@ -444,14 +454,15 @@
         (nonFaits ? '<span class="etat ambre">' + nonFaits + ' devis à établir</span>' : '') +
         (!retards && !nonFaits ? '<span class="etat signe">Suivi à jour ✓</span>' : '');
       return '<div class="equipe"><div class="equipe-haut">' + avatar(p.nom) +
-        '<div class="equipe-nom"><h3>' + esc(p.nom) + '</h3><p>Dernière saisie : ' + (dernier ? dateCourte(dernier.slice(0, 10)) : 'jamais') + '</p></div>' +
+        '<div class="equipe-nom"><h3>' + esc(p.nom) + '</h3><p>' + (p.derniere_visite ? 'Vu ' + dateCourte(isoLocal(new Date(p.derniere_visite))) : 'Jamais connecté') +
+        ' · dernière saisie ' + (dernier ? dateCourte(dernier.slice(0, 10)) : 'jamais') + '</p></div>' +
         '<button class="equipe-voir" data-voir="' + esc(p.id) + '">Voir →</button></div>' +
         '<div class="barre"><i style="width:' + Math.min(100, taux) + '%"></i></div>' +
         '<div class="barre-leg"><span><b>' + Math.round(taux) + ' %</b> de signature</span><span>' + signes.length + ' / ' + l.length + ' devis</span></div>' +
         '<div class="alertes-equipe">' + alertes + '</div>' +
         '<div class="equipe-grille"><div><b>' + rdvMois + '</b><span>RDV ce mois</span></div><div><b>' + euros(ca) + '</b><span>CA signé</span></div>' +
         '<div><b>' + euros(enCours) + '</b><span>en cours</span></div><div><b>' + delai + ' j</b><span>délai devis</span></div>' +
-        '<div><b>' + l.filter(relanceAFaire).length + '</b><span>relances prévues</span></div><div><b>' + l.length + '</b><span>devis au total</span></div></div></div>';
+        '<div><b>' + l.filter(relanceAFaire).length + '</b><span>relances prévues</span></div><div><b>' + classes + '</b><span>devis classés</span></div></div></div>';
     }).join('');
   }
 
@@ -466,9 +477,13 @@
       (tel ? '<a href="tel:' + esc(tel) + '">' + ico('phone', 22) + 'Appeler</a><a href="sms:' + esc(tel) + '">' + ico('sms', 22) + 'SMS</a>'
         : '<span>' + ico('phone', 22) + 'Appeler</span><span>' + ico('sms', 22) + 'SMS</span>') +
       (adr ? '<a href="' + esc(lienGps(d.adresse)) + '" target="_blank" rel="noopener">' + ico('pin', 22) + 'Itinéraire</a>' : '<span>' + ico('pin', 22) + 'Itinéraire</span>');
-    $('detailRapides').innerHTML = estFinalise(d) ? '' :
+    $('detailRapides').innerHTML = estClasse(d)
+      ? '<button class="r-classer" data-declasser="' + d.id + '">' + ico('refresh', 18) + 'Ressortir ce devis</button>'
+      : estFinalise(d) ? '' :
       '<button class="r-relance" data-relance="' + d.id + '">' + ico('check', 18) + 'Relance faite</button>' +
-      '<button class="r-signe" data-signer="' + d.id + '">' + ico('star', 18) + 'Signé !</button>';
+      '<button class="r-signe" data-signer="' + d.id + '">' + ico('star', 18) + 'Signé !</button>' +
+      '<button class="r-classer" data-classer="' + d.id + '">' + ico('archive', 18) + 'Classer</button>';
+    $('btnSupprimer').hidden = !estAdmin();
     const info = (l, v) => (v === null || v === undefined || v === '' ? '' : '<div class="info"><span>' + l + '</span><b>' + v + '</b></div>');
     $('detailContenu').innerHTML = '<div class="infos">' +
       (estAdmin() ? info('Commercial', esc(nomCommercial(d.commercial_id))) : '') +
@@ -479,6 +494,7 @@
       info('Relance prévue', d.date_relance && dateFr(d.date_relance)) +
       info('Relancé le', d.date_relance_effectuee && dateFr(d.date_relance_effectuee)) +
       info('Motif', d.motif_relance && esc(d.motif_relance + (d.precision_relance ? ' — ' + d.precision_relance : ''))) +
+      info('Classé', estClasse(d) ? esc((d.motif_classement || 'Sans motif') + (d.date_classement ? ' · le ' + dateFr(d.date_classement) : '')) : '') +
       info('Magasin', d.invite_magasin ? (d.date_venu_magasin ? 'Venu le ' + dateFr(d.date_venu_magasin) : 'Invité, pas encore venu') : '') +
       (d.commentaire ? '<div class="info bloc-texte"><span>Notes</span><b>' + esc(d.commentaire) + '</b></div>' : '') +
       '</div>';
@@ -500,7 +516,48 @@
     if (await majDevis(id, { finalisation: 'Signé' }, '🎉 Devis signé !')) ouvrirDetail(id);
   }
 
+  /* ---------------- Visite (pour les notifs « on ne t'a pas vu ») ---------------- */
+  let derniereVisite = 0;
+  function marquerVisite() {
+    if (!moi || Date.now() - derniereVisite < 10 * 60000) return;
+    derniereVisite = Date.now();
+    sb.rpc('marquer_visite').then(() => {}, () => {});
+  }
+
+  /* ---------------- Classement ---------------- */
+  let classerId = null;
+  function ouvrirClasser(id) {
+    const d = devis.find((x) => x.id === id); if (!d) return;
+    classerId = id;
+    $('classerClient').textContent = d.client + (d.date_rdv ? ' · RDV du ' + dateFr(d.date_rdv) : '');
+    setChoix('kMotif', ''); $('kPrecision').value = ''; $('classerErreur').hidden = true;
+    fermer('modalDetail'); ouvrir('modalClasser');
+  }
+  async function validerClasser() {
+    const d = devis.find((x) => x.id === classerId); if (!d) return;
+    const motif = getChoix('kMotif'), precision = $('kPrecision').value.trim(), err = $('classerErreur');
+    if (!motif) { err.textContent = 'Choisis pourquoi ce devis est classé.'; err.hidden = false; return; }
+    if (motif === 'Autre' && !precision) { err.textContent = 'Précise la raison.'; err.hidden = false; $('kPrecision').focus(); return; }
+    const texte = motif + (precision ? ' — ' + precision : '');
+    const btn = $('btnValiderClasser'); btn.disabled = true;
+    const ok = await majDevis(d.id, {
+      finalisation: 'Classé', motif_classement: texte, date_classement: aujourdhui(),
+      commentaire: (d.commentaire ? d.commentaire + '\n' : '') + '• Classé le ' + dateFr(aujourdhui()) + ' : ' + texte
+    }, '🗂️ Devis classé');
+    btn.disabled = false;
+    if (ok) fermer('modalClasser');
+  }
+  async function declasser(id) {
+    const d = devis.find((x) => x.id === id); if (!d) return;
+    if (!confirm('Ressortir le devis de ' + d.client + ' ? Il repassera « En cours ».')) return;
+    if (await majDevis(id, {
+      finalisation: 'En cours', motif_classement: null, date_classement: null,
+      commentaire: (d.commentaire ? d.commentaire + '\n' : '') + '• Ressorti le ' + dateFr(aujourdhui())
+    }, 'Devis ressorti ✓')) ouvrirDetail(id);
+  }
+
   async function supprimer() {
+    if (!estAdmin()) return; // les commerciaux ne suppriment pas : ils classent
     const d = devis.find((x) => x.id === detailId); if (!d) return;
     if (!confirm('Supprimer définitivement le devis de ' + d.client + ' ?\nCette action est irréversible.')) return;
     const { error } = await sb.from('devis').delete().eq('id', d.id);
@@ -562,6 +619,11 @@
     setChoix('cMotif', v('motif_relance')); $('precisionRelance').value = v('precision_relance');
     $('blocRelanceForm').hidden = !(d && (d.date_relance || d.date_relance_effectuee));
     setChoix('cStatutForm', (d && d.finalisation) || 'En cours');
+    const mc = (d && d.motif_classement) || '';
+    const motifConnu = MOTIFS_CLASSEMENT.find((m) => mc === m || mc.indexOf(m + ' — ') === 0) || (mc ? 'Autre' : '');
+    setChoix('cMotifClassement', motifConnu);
+    $('precisionClassement').value = motifConnu && mc.indexOf(motifConnu + ' — ') === 0 ? mc.slice(motifConnu.length + 3) : (motifConnu === 'Autre' && mc !== 'Autre' ? mc : '');
+    $('blocClassementForm').hidden = getChoix('cStatutForm') !== 'Classé';
     $('commentaire').value = v('commentaire');
     $('blocCommercialForm').hidden = !estAdmin();
     if (estAdmin()) setChoix('cCommercial', d ? d.commercial_id : (filtreCom || (profils.find((p) => p.role === 'commercial') || moi).id));
@@ -580,6 +642,9 @@
     if (!getChoix('cLieu')) return erreur('Choisis le lieu du RDV.', $('cLieu'));
     if (!getChoix('cRaison')) return erreur('Choisis la raison du RDV.', $('cRaison'));
     if (!produits.length) return erreur('Choisis au moins un produit.', $('cProduits'));
+    const classe = getChoix('cStatutForm') === 'Classé';
+    if (classe && !getChoix('cMotifClassement')) return erreur('Choisis pourquoi ce devis est classé.', $('cMotifClassement'));
+    if (classe && getChoix('cMotifClassement') === 'Autre' && !$('precisionClassement').value.trim()) return erreur('Précise la raison du classement.', $('precisionClassement'));
 
     const nul = (x) => (x && String(x).trim() ? String(x).trim() : null);
     const payload = {
@@ -595,6 +660,12 @@
       payload.motif_relance = nul(getChoix('cMotif'));
       payload.precision_relance = nul($('precisionRelance').value);
     }
+    if (classe) {
+      const prec = $('precisionClassement').value.trim();
+      payload.motif_classement = getChoix('cMotifClassement') + (prec ? ' — ' + prec : '');
+      const ancien = editionId ? devis.find((x) => x.id === editionId) : null;
+      payload.date_classement = (ancien && ancien.date_classement) || aujourdhui();
+    } else { payload.motif_classement = null; payload.date_classement = null; }
     if (payload.date_devis && !payload.date_relance) payload.date_relance = ajouterJours(payload.date_devis, DELAI_RELANCE);
     if (estAdmin()) payload.commercial_id = getChoix('cCommercial') || moi.id;
 
@@ -618,6 +689,7 @@
     setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1000);
   }
   function exporterExcel() {
+    if (!estAdmin()) return;
     const cols = ['Commercial', 'Client', 'Téléphone', 'Adresse', 'Montant', 'Date RDV', 'Lieu RDV', 'Raison RDV', 'Produits', 'Devis fait le',
       'Relance prévue', 'Relancé le', 'Motif relance', 'Précisions', 'Invité magasin', 'Venu magasin le', 'Statut', 'Notes'];
     const cell = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""').replace(/\r?\n/g, ' ') + '"';
@@ -627,7 +699,7 @@
       d.date_venu_magasin, d.finalisation || 'En cours', d.commentaire].map(cell).join(';'));
     telecharger('﻿' + cols.map(cell).join(';') + '\n' + lignes.join('\n'), 'suivi_devis_' + aujourdhui() + '.csv', 'text/csv;charset=utf-8');
   }
-  function exporterJson() { telecharger(JSON.stringify(devisVisibles(), null, 2), 'suivi_devis_sauvegarde_' + aujourdhui() + '.json', 'application/json'); }
+  function exporterJson() { if (!estAdmin()) return; telecharger(JSON.stringify(devisVisibles(), null, 2), 'suivi_devis_sauvegarde_' + aujourdhui() + '.json', 'application/json'); }
 
   function convertirAncien(o) {
     const dt = (x) => (x && /^\d{4}-\d{2}-\d{2}/.test(x) ? String(x).slice(0, 10) : null);
@@ -806,6 +878,7 @@
     $('navCompte').addEventListener('click', ouvrirCompte);
     $('btnModifier').addEventListener('click', () => ouvrirForm(detailId));
     $('btnSupprimer').addEventListener('click', supprimer);
+    $('btnValiderClasser').addEventListener('click', validerClasser);
     $('btnValiderRelance').addEventListener('click', validerRelance);
     $('btnConfirmerImport').addEventListener('click', confirmerImport);
     $('fichierImport').addEventListener('change', lireImport);
@@ -825,6 +898,7 @@
         const g = chip.parentElement;
         if (g.hasAttribute('data-multi')) chip.classList.toggle('on');
         else { g.querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', c === chip)); }
+        if (g.id === 'cStatutForm') $('blocClassementForm').hidden = chip.getAttribute('data-v') !== 'Classé';
         return;
       }
       // Filtres à choix unique (liste, stats)
@@ -872,12 +946,14 @@
       if (t.closest('a')) return; // appel, SMS, GPS : le téléphone s'en charge
       const rel = t.closest('[data-relance]'); if (rel) { ouvrirRelance(Number(rel.getAttribute('data-relance'))); return; }
       const sig = t.closest('[data-signer]'); if (sig) { signer(Number(sig.getAttribute('data-signer'))); return; }
+      const cla = t.closest('[data-classer]'); if (cla) { ouvrirClasser(Number(cla.getAttribute('data-classer'))); return; }
+      const dec = t.closest('[data-declasser]'); if (dec) { declasser(Number(dec.getAttribute('data-declasser'))); return; }
       const mod = t.closest('[data-modifier]'); if (mod) { ouvrirForm(Number(mod.getAttribute('data-modifier'))); return; }
       const det = t.closest('[data-detail]'); if (det) ouvrirDetail(Number(det.getAttribute('data-detail')));
     });
 
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && moi && Date.now() - dernierChargement > 120000) chargerDevis();
+      if (document.visibilityState === 'visible' && moi && Date.now() - dernierChargement > 120000) { chargerDevis(); marquerVisite(); }
     });
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault(); promptInstall = e; $('menuInstaller').hidden = false;

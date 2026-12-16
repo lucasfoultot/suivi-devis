@@ -1,6 +1,6 @@
 // Service worker : appli installable, ouverture rapide et notifications.
 // Les données (devis) passent toujours par le réseau.
-const CACHE = 'mf-suivi-v6';
+const CACHE = 'mf-suivi-v7';
 const FICHIERS = [
   './', './index.html', './styles.css', './app.js', './config.js',
   './manifest.webmanifest', './icon-192.png', './icon-512.png', './logo-blanc.png', './logo-bleu.png'

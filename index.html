@@ -114,6 +114,7 @@
           <button class="chip" data-v="nonetabli">Non établis</button>
           <button class="chip" data-v="signe">Signés</button>
           <button class="chip" data-v="perdu">Perdus</button>
+          <button class="chip" data-v="classe">Classés</button>
         </div>
         <div class="liste-entete">
           <span><b id="nbResultats">0</b> devis</span>
@@ -210,6 +211,22 @@
   </div>
 </div>
 
+<!-- ========================= CLASSER UN DEVIS ========================= -->
+<div id="modalClasser" class="modal" hidden>
+  <div class="feuille">
+    <div class="poignee"></div>
+    <div class="feuille-titre"><h2>Classer ce devis</h2><p id="classerClient"></p></div>
+    <p class="aide">Le devis ne sera pas supprimé : il sort de tes alertes et de ta liste, et reste consultable dans le filtre « Classés ».</p>
+    <div class="champ"><span>Pourquoi ?</span><div class="choix" id="kMotif"></div></div>
+    <label class="champ"><span>Précision</span><textarea id="kPrecision" placeholder="Ex. client injoignable depuis 3 semaines, a choisi un autre artisan…"></textarea></label>
+    <p id="classerErreur" class="erreur" hidden></p>
+    <div class="feuille-pied collant">
+      <button class="bouton" data-fermer="modalClasser">Annuler</button>
+      <button class="bouton plein" id="btnValiderClasser"><span data-ico="archive"></span>Classer</button>
+    </div>
+  </div>
+</div>
+
 <!-- ========================= FORMULAIRE ========================= -->
 <div id="modalForm" class="modal" hidden>
   <div class="feuille haute">
@@ -267,6 +284,10 @@
       <div class="carte-form">
         <h3>Statut</h3>
         <div class="choix" id="cStatutForm"></div>
+        <div id="blocClassementForm" class="sous-bloc" hidden>
+          <div class="champ"><span>Pourquoi classé ?</span><div class="choix" id="cMotifClassement"></div></div>
+          <input id="precisionClassement" placeholder="Précision (obligatoire si « Autre »)">
+        </div>
         <textarea id="commentaire" placeholder="Notes…"></textarea>
       </div>
 
@@ -287,9 +308,9 @@
     <div class="menu-liste">
       <button data-action="notif"><span data-ico="bell"></span>Activer les notifications</button>
       <button data-action="installer" id="menuInstaller" hidden><span data-ico="phone"></span>Installer l'appli</button>
-      <button data-action="exportExcel"><span data-ico="download"></span>Exporter en Excel</button>
-      <button data-action="exportJson"><span data-ico="download"></span>Sauvegarde (JSON)</button>
-      <button data-action="importJson"><span data-ico="upload"></span>Importer un ancien suivi (JSON)</button>
+      <button data-action="exportExcel" class="admin-seul" hidden><span data-ico="download"></span>Exporter en Excel</button>
+      <button data-action="exportJson" class="admin-seul" hidden><span data-ico="download"></span>Sauvegarde (JSON)</button>
+      <button data-action="importJson" class="admin-seul" hidden><span data-ico="upload"></span>Importer un ancien suivi (JSON)</button>
       <button data-action="logout" class="danger"><span data-ico="logout"></span>Se déconnecter</button>
     </div>
   </div>
