@@ -224,10 +224,20 @@
 
   async function chargerDevis() {
     $('btnRafraichir').classList.add('tourne');
-    const { data, error } = await sb.from('devis').select('*').order('date_rdv', { ascending: false }).limit(5000);
+    // Chargement par paquets de 1000 (limite par requête de Supabase) : aucun plafond de devis
+    const PAQUET = 1000;
+    let tous = [], error = null;
+    for (let debut = 0; ; debut += PAQUET) {
+      const rep = await sb.from('devis').select('*')
+        .order('date_rdv', { ascending: false }).order('id', { ascending: false })
+        .range(debut, debut + PAQUET - 1);
+      if (rep.error) { error = rep.error; break; }
+      tous = tous.concat(rep.data || []);
+      if (!rep.data || rep.data.length < PAQUET) break;
+    }
     $('btnRafraichir').classList.remove('tourne');
     if (error) { toast('Chargement impossible : ' + messageErreur(error), 'erreur'); return false; }
-    devis = data || []; charge = true; dernierChargement = Date.now();
+    devis = tous; charge = true; dernierChargement = Date.now();
     rendre(); rappelsRelance();
     return true;
   }
