@@ -1,9 +1,9 @@
 // Service worker : rend l'appli installable et rapide à ouvrir.
 // Les données (devis) passent toujours par le réseau.
-const CACHE = 'suivi-devis-v2';
+const CACHE = 'suivi-devis-v3';
 const FICHIERS = [
   './', './index.html', './styles.css', './app.js', './config.js',
-  './manifest.webmanifest', './icon-192.png', './icon-512.png'
+  './manifest.webmanifest', './icon-192.png', './icon-512.png', './logo-blanc.png', './logo-bleu.png'
 ];
 
 self.addEventListener('install', (e) => {
