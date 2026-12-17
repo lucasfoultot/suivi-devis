@@ -600,6 +600,36 @@
   }
 
   /* ---------------- Formulaire ---------------- */
+  /* ---------------- Brouillon du formulaire (aucune saisie perdue) ---------------- */
+  const FENETRES_SAISIE = ['modalForm', 'modalRelance', 'modalClasser', 'modalImport'];
+  const CLE_BROUILLON = 'mf-brouillon-devis';
+  const CHAMPS_TEXTE = ['client', 'telephone', 'adresse', 'dateRDV', 'montant', 'dateDevis', 'dateRelance', 'dateVenuMagasin', 'commentaire', 'precisionClassement'];
+  const CHAMPS_CHOIX = ['cLieu', 'cRaison', 'cProduits', 'cStatutForm', 'cMotifClassement', 'cCommercial'];
+  let formModifie = false;
+  function lireFormulaire() {
+    const o = {};
+    CHAMPS_TEXTE.forEach((id) => { o[id] = $(id).value; });
+    CHAMPS_CHOIX.forEach((id) => { o[id] = getChoix(id); });
+    o.inviteMagasin = $('inviteMagasin').checked;
+    return o;
+  }
+  function sauverBrouillon() {
+    formModifie = true;
+    if (editionId) return; // le brouillon ne concerne que les nouveaux RDV
+    try { localStorage.setItem(CLE_BROUILLON, JSON.stringify(lireFormulaire())); } catch (e) { /* rien */ }
+  }
+  function effacerBrouillon() { try { localStorage.removeItem(CLE_BROUILLON); } catch (e) { /* rien */ } }
+  function restaurerBrouillon() {
+    let o = null; try { o = JSON.parse(localStorage.getItem(CLE_BROUILLON) || 'null'); } catch (e) { o = null; }
+    if (!o || !(o.client || o.telephone || o.adresse)) return false;
+    CHAMPS_TEXTE.forEach((id) => { if (o[id] != null) $(id).value = o[id]; });
+    CHAMPS_CHOIX.forEach((id) => { if (o[id] != null && (o[id] !== '' || id === 'cProduits')) setChoix(id, o[id]); });
+    $('inviteMagasin').checked = !!o.inviteMagasin; $('champVenu').hidden = !o.inviteMagasin;
+    $('blocClassementForm').hidden = getChoix('cStatutForm') !== 'Classé';
+    formModifie = true;
+    return true;
+  }
+
   function ouvrirForm(id) {
     const d = id ? devis.find((x) => x.id === id) : null;
     editionId = d ? d.id : null;
@@ -627,6 +657,8 @@
     $('commentaire').value = v('commentaire');
     $('blocCommercialForm').hidden = !estAdmin();
     if (estAdmin()) setChoix('cCommercial', d ? d.commercial_id : (filtreCom || (profils.find((p) => p.role === 'commercial') || moi).id));
+    formModifie = false;
+    if (!editionId && restaurerBrouillon()) toast('📝 Brouillon récupéré : ta saisie précédente est revenue');
     fermer('modalDetail'); ouvrir('modalForm');
     $('modalForm').querySelector('.feuille').scrollTop = 0;
   }
@@ -676,6 +708,8 @@
     btn.disabled = false;
     if (error) { erreur('Pas enregistré : ' + messageErreur(error)); return; }
     if (editionId) devis = devis.map((x) => (x.id === editionId ? data : x)); else devis.unshift(data);
+    if (!editionId) effacerBrouillon();
+    formModifie = false;
     fermer('modalForm'); vibrer();
     toast(editionId ? 'Modifications enregistrées ✓' : 'RDV de ' + data.client + ' ajouté ✓', 'ok');
     editionId = null;
@@ -872,6 +906,9 @@
   function brancherEvenements() {
     $('formLogin').addEventListener('submit', connexion);
     $('formDevis').addEventListener('submit', enregistrer);
+    $('formDevis').addEventListener('input', sauverBrouillon);
+    $('formDevis').addEventListener('change', sauverBrouillon);
+    $('formDevis').addEventListener('click', (e) => { if (e.target.closest('.chip')) setTimeout(sauverBrouillon, 0); });
     $('btnNouveau').addEventListener('click', () => ouvrirForm(null));
     $('btnRafraichir').addEventListener('click', async () => { if (await chargerDevis()) toast('Données à jour ✓', 'ok'); });
     $('btnCompte').addEventListener('click', ouvrirCompte);
@@ -889,8 +926,15 @@
 
     document.addEventListener('click', (e) => {
       const t = e.target;
-      const ferme = t.closest('[data-fermer]'); if (ferme) { fermer(ferme.getAttribute('data-fermer')); return; }
-      if (t.classList.contains('modal')) { fermer(t.id); return; }
+      const ferme = t.closest('[data-fermer]');
+      if (ferme) {
+        const cible = ferme.getAttribute('data-fermer');
+        if (cible === 'modalForm' && formModifie && !confirm('Abandonner la saisie ? Ce qui a été rempli sera perdu.')) return;
+        if (cible === 'modalForm') { if (!editionId) effacerBrouillon(); formModifie = false; }
+        fermer(cible); return;
+      }
+      // Clic à côté d'une fenêtre : on ne ferme que les fenêtres de consultation, jamais une saisie en cours
+      if (t.classList.contains('modal')) { if (FENETRES_SAISIE.indexOf(t.id) === -1) fermer(t.id); return; }
 
       // Puces de formulaire
       const chip = t.closest('.choix .chip');
